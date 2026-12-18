@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>بوت الإشارات وخريطة الحجم الحرارية</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d1117">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--line:#30363d;--ink:#e6edf3;--mut:#8b949e;--buy:#3fb950;--sell:#f85149;--acc:#e3b341}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",Tahoma,Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 0 0 auto}
+input,select,button{font:inherit;font-size:16px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:42px}
+input{width:120px;text-transform:uppercase;direction:ltr}
+button{cursor:pointer;background:#238636;border-color:#2ea043}
+#st{font-size:13px;color:var(--mut)}
+#verdict{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:10px;padding:10px 12px}
+#vbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:center}
+#vtxt{font-size:28px;font-weight:700}
+#vsc{color:var(--mut);font-size:13px}
+#chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.chip{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.chip b{display:block;font-size:17px}.chip span{font-size:12px;color:var(--mut)}
+#info{padding:4px 12px;font-size:13px;color:var(--mut);direction:rtl;min-height:24px}
+.cw{direction:ltr;padding:0 4px}
+#main{height:58vh;min-height:320px;position:relative}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}#sub{height:22vh;min-height:140px;border-top:1px solid var(--line)}
+#legend{padding:10px 12px;font-size:13px;color:var(--mut)}
+.lg{display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:8px;max-width:420px}
+.bar{height:12px;border-radius:6px}
+#warn{display:grid;gap:8px;padding:0 12px}
+.w{border-radius:10px;padding:10px 12px;font-size:15px;font-weight:600;border:1px solid}
+.w.hot{background:#f8514922;border-color:#f85149;color:#ffa198}
+.w.cold{background:#3fb95022;border-color:#3fb950;color:#7ee787}
+.w.vol{background:#a371f722;border-color:#a371f7;color:#d2a8ff}
+.v{color:#d2a8ff}
+#zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;padding:8px 12px 0}
+.zc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px}
+.zc.zb{border-color:#3fb95088}.zc.zs{border-color:#f8514988}
+.zc h3{margin:0 0 6px;font-size:16px}
+.zg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0}
+.zg div{background:#0d1117;border-radius:8px;padding:6px;text-align:center}.zg span{display:block;font-size:11px;color:var(--mut)}.zg b{direction:ltr;display:block}
+.zst{font-size:13px;color:var(--mut)}.zst.on{color:var(--acc);font-weight:700}
+#sig{padding:0 12px 12px}
+#sig h2{font-size:16px;margin:8px 0}
+.row{display:grid;grid-template-columns:90px 110px minmax(0,1fr) 90px;gap:8px;padding:8px;border-bottom:1px solid var(--line);font-size:14px}
+.b{color:var(--buy)}.s{color:var(--sell)}.a{color:var(--acc)}.v{color:#d2a8ff}
+.flash{animation:fl 1s 3}@keyframes fl{50%{background:#1f6feb55}}
+footer{padding:12px;font-size:12px;color:var(--mut)}
+@media(max-width:600px){#verdict{grid-template-columns:1fr}.row{grid-template-columns:70px 90px minmax(0,1fr);}.row .p{display:none}h1{width:100%}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>بوت الإشارات + شموع حرارية</h1>
+  <select id="mkt" aria-label="السوق"><option value="spot">سبوت</option><option value="fut">عقود آجلة</option></select>
+  <input id="sym" value="BTCUSDT" aria-label="العملة">
+  <select id="tf" aria-label="الفريم">
+    <option value="1m">1 دقيقة</option><option value="5m">5 دقائق</option><option value="15m" selected>15 دقيقة</option>
+    <option value="1h">ساعة</option><option value="4h">4 ساعات</option><option value="1d">يوم</option>
+  </select>
+  <button id="go">تحميل</button>
+  <label style="font-size:13px"><input type="checkbox" id="snd" style="width:auto;min-height:0"> تنبيه صوتي</label>
+  <label style="font-size:13px"><input type="checkbox" id="lbl" checked style="width:auto;min-height:0"> أرقام الشراء والبيع على الشموع</label>
+  <label style="font-size:13px"><input type="checkbox" id="zn" checked style="width:auto;min-height:0"> مناطق الدخول</label>
+  <span id="st">جارٍ التحميل…</span>
+</header>
+
+<section id="verdict">
+  <div id="vbox"><div style="font-size:13px;color:var(--mut)">الإشارة الحالية</div><div id="vtxt">—</div><div id="vsc"></div></div>
+  <div id="chips"></div>
+</section>
+<div id="warn"></div>
+<section id="zones"></section>
+
+<div id="info">اضغط على أي شمعة لرؤية كمية الشراء والبيع فيها وسبب الإشارة</div>
+<div class="cw"><div id="main"></div><div id="sub"></div></div>
+
+<div id="legend">
+  <div class="lg"><span>ضغط شراء</span><div class="bar" style="background:linear-gradient(270deg,hsl(150,45%,20%),hsl(120,85%,45%),hsl(85,100%,62%))"></div></div>
+  <div class="lg"><span>ضغط بيع</span><div class="bar" style="background:linear-gradient(270deg,hsl(355,45%,20%),hsl(5,85%,48%),hsl(30,100%,62%))"></div></div>
+  <div style="margin-bottom:6px"><b class="b">المستطيل الأخضر</b> منطقة شراء (طلب)، تتكوّن من شمعة حجمها ضعف المعتاد أو أكثر، إما خضراء والمشترون فيها نصف الحجم على الأقل، أو أي لون والمشترون فيها 55% فأكثر. <b class="s">المستطيل الأحمر</b> منطقة بيع (عرض) بنفس الشروط للبائعين. تبقى المنطقة نشطة حتى تُغلق شمعة خلفها. عندما يعود السعر إليها وتُغلق شمعة بتأكيد من نفس الطرف تظهر إشارة <b class="b">دخول شراء</b> أو <b class="s">دخول بيع</b> مع وقف وهدف (مخاطرة 1 : عائد 2).</div>
+  <div style="margin-bottom:6px">فوق كل شمعة <b class="b">كمية الشراء</b> وتحتها <b class="s">كمية البيع</b>؛ الرقم الأوضح هو الطرف المسيطر. كبّر الشارت بإصبعين لتظهر النسبة المئوية أيضاً.</div>
+  <div>من اليمين لليسار: حجم عادي ← حجم كبير. حدود الشمعة تبيّن اتجاه السعر. اللوحة السفلى: الدلتا (أعمدة) و CVD (الخط الأصفر، أرقامه على اليمين).</div>
+  <div style="margin-top:6px"><b class="b">▲ ش</b> شراء &nbsp; <b class="s">▼ ب</b> بيع &nbsp; <b class="a">●</b> امتصاص &nbsp; <b class="v">■</b> حجم غير طبيعي — اضغط على أي شمعة لترى تفاصيلها وإشارتها.</div>
+</div>
+
+<section id="sig"><h2>آخر الإشارات</h2><div id="list"></div></section>
+<footer>البيانات من Binance (حجم الشراء = صفقات المشترين الآخذين Taker Buy). هذه أداة تحليل وليست نصيحة مالية؛ الإشارات قد تخطئ، فاستخدم إدارة مخاطر دائماً.</footer>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const SRC={
+  spot:{rest:['https://data-api.binance.vision/api/v3/klines','https://api.binance.com/api/v3/klines'],
+        wss:['wss://data-stream.binance.vision/ws/','wss://stream.binance.com:9443/ws/']},
+  fut:{rest:['https://fapi.binance.com/fapi/v1/klines'],wss:['wss://fstream.binance.com/ws/']}};
+const TZ=-new Date().getTimezoneOffset()*60;
+let zones=[];
+let sym='BTCUSDT',tf='15m',mkt='spot',raw=[],rows=[],lastSigs=[],ws=null,lastAlert=0;
+try{sym=localStorage.getItem('hs_sym')||sym;tf=localStorage.getItem('hs_tf')||tf;mkt=localStorage.getItem('hs_mkt')||mkt}catch(e){}
+$('sym').value=sym;$('tf').value=tf;$('mkt').value=mkt;
+
+const base={autoSize:true,layout:{background:{color:'#0d1117'},textColor:'#c9d1d9'},
+  grid:{vertLines:{color:'#161b22'},horzLines:{color:'#161b22'}},
+  timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#30363d',rightOffset:8},
+  rightPriceScale:{borderColor:'#30363d',minimumWidth:88},leftPriceScale:{visible:false},crosshair:{mode:0}};
+const main=LightweightCharts.createChart($('main'),base);
+const cs=main.addCandlestickSeries();
+cs.priceScale().applyOptions({scaleMargins:{top:0.2,bottom:0.2}});
+const emaF=main.addLineSeries({color:'#58a6ff',lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+const emaS=main.addLineSeries({color:'#d2a8ff',lineWidth:1,priceLineVisible:false,lastValueVisible:false});
+const sub=LightweightCharts.createChart($('sub'),{...base,timeScale:{...base.timeScale,visible:false}});
+const short=n=>{const a=Math.abs(n);return a>=1e9?(n/1e9).toFixed(2)+'B':a>=1e6?(n/1e6).toFixed(2)+'M':a>=1e3?(n/1e3).toFixed(1)+'K':n.toFixed(a>=1?0:2)};
+// delta bars on their own hidden overlay scale, CVD on the right scale: both charts then share one right scale of equal width, so candles and bars line up
+const dS=sub.addHistogramSeries({priceScaleId:'delta',priceFormat:{type:'custom',formatter:short,minMove:0.01},priceLineVisible:false,lastValueVisible:false});
+sub.priceScale('delta').applyOptions({scaleMargins:{top:0.15,bottom:0.15}});
+const cvdS=sub.addLineSeries({priceScaleId:'right',color:'#e3b341',lineWidth:2,priceLineVisible:false,priceFormat:{type:'custom',formatter:short,minMove:0.01}});
+const VOL_X=5,RSI_HOT=80,RSI_COLD=20;
+let syncing=false;
+const sync=(a,b)=>a.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(!r||syncing)return;syncing=true;b.timeScale().setVisibleLogicalRange(r);syncing=false});
+sync(main,sub);sync(sub,main);
+
+
+// ===== buy / sell amounts drawn on the candles =====
+const ov=document.createElement('canvas');ov.id='ov';$('main').appendChild(ov);
+const octx=ov.getContext('2d');let ovReq=0;
+const schedOv=()=>{if(ovReq)return;ovReq=requestAnimationFrame(()=>requestAnimationFrame(()=>{ovReq=0;drawOv()}))};
+try{const v=localStorage.getItem('hs_lbl');if(v!==null)$('lbl').checked=v==='1'}catch(e){}
+$('zn').addEventListener('change',()=>{try{localStorage.setItem('hs_zn',$('zn').checked?'1':'0')}catch(e){}if(rows.length)draw(lastSigs,false)});
+try{const v=localStorage.getItem('hs_zn');if(v!==null)$('zn').checked=v==='1'}catch(e){}
+$('lbl').addEventListener('change',()=>{try{localStorage.setItem('hs_lbl',$('lbl').checked?'1':'0')}catch(e){}schedOv()});
+function drawOv(){
+  const box=$('main'),W=box.clientWidth,H=box.clientHeight,dpr=window.devicePixelRatio||1;
+  if(ov.width!==Math.round(W*dpr)||ov.height!==Math.round(H*dpr)){ov.width=Math.round(W*dpr);ov.height=Math.round(H*dpr);ov.style.width=W+'px';ov.style.height=H+'px'}
+  octx.setTransform(dpr,0,0,dpr,0,0);octx.clearRect(0,0,W,H);
+  if(!rows.length)return;
+  const ts=main.timeScale(),vr=ts.getVisibleLogicalRange();if(!vr)return;
+  const a=ts.logicalToCoordinate(0),b=ts.logicalToCoordinate(1);if(a===null||b===null)return;
+  const sp=b-a,plotW=W-main.priceScale('right').width(),plotH=H-ts.height();
+  octx.save();octx.beginPath();octx.rect(0,0,plotW,plotH);octx.clip();
+  if($('zn').checked){
+    const P=rows[rows.length-1].c,dist=z=>z.k==='b'?P-z.top:z.bot-P,usedY=[];
+    const show=['b','s'].flatMap(k=>zones.filter(z=>z.on&&z.k===k).sort((a,b)=>Math.abs(dist(a))-Math.abs(dist(b))).slice(0,3));
+    for(const z of show){
+      let xs=ts.logicalToCoordinate(z.i);if(xs===null)continue;xs=Math.max(0,xs-sp/2);if(xs>plotW)continue;
+      const yt=cs.priceToCoordinate(z.top),yb=cs.priceToCoordinate(z.bot);if(yt===null||yb===null)continue;
+      const c=z.k==='b'?'63,185,80':'248,81,73',hgt=Math.max(2,yb-yt);
+      octx.fillStyle=`rgba(${c},.13)`;octx.fillRect(xs,yt,plotW-xs,hgt);
+      octx.setLineDash([4,3]);octx.lineWidth=1;octx.strokeStyle=`rgba(${c},.8)`;octx.strokeRect(xs+.5,yt+.5,plotW-xs-1,hgt-1);octx.setLineDash([]);
+      octx.font='700 11px "Segoe UI",Tahoma,Arial,sans-serif';octx.fillStyle=`rgb(${c})`;octx.direction='rtl';octx.textAlign='right';
+      const ly=z.k==='b'?yb+2:yt-2;if(usedY.some(u=>Math.abs(u-ly)<16)){octx.direction='ltr';continue}usedY.push(ly);
+      octx.textBaseline=z.k==='b'?'top':'bottom';octx.fillText(z.k==='b'?'منطقة شراء':'منطقة بيع',plotW-4,z.k==='b'?yb+2:yt-2);octx.direction='ltr';}
+  }
+  if(!$('lbl').checked){octx.restore();return}
+  octx.lineJoin='round';octx.strokeStyle='#0d1117';octx.lineWidth=3;
+  if(sp<11){octx.font='12px "Segoe UI",Tahoma,Arial,sans-serif';octx.fillStyle='#8b949e';octx.textAlign='center';octx.textBaseline='top';
+    octx.direction='rtl';octx.fillText('قرّب الشارت بإصبعين لرؤية كمية الشراء والبيع على كل شمعة',plotW/2,8);octx.restore();return}
+  const above=new Set(),below=new Set();
+  const aboveV=new Set();
+  lastSigs.forEach(s=>{if(s.k==='b')below.add(s.time);else if(s.k==='s')above.add(s.time);else if(s.k==='v')aboveV.add(s.time)});
+  const horiz=sp>=44,showPct=sp>=44,fs=horiz?11:10;
+  const from=Math.max(0,Math.floor(vr.from)-1),to=Math.min(rows.length-1,Math.ceil(vr.to)+1);
+  for(let i=from;i<=to;i++){
+    const r=rows[i],x=ts.logicalToCoordinate(i);if(x===null)continue;
+    const yH=cs.priceToCoordinate(r.h_),yL=cs.priceToCoordinate(r.l);if(yH===null||yL===null)continue;
+    const bDom=r.ratio>=.5,offA=(aboveV.has(r.time)?44:0)+(above.has(r.time)?24:0),offB=below.has(r.time)?24:0;
+    const items=[
+      {up:true,txt:fmt(r.buy),pct:(r.ratio*100).toFixed(0)+'%',col:'#3fb950',dom:bDom,y:yH-5-offA},
+      {up:false,txt:fmt(r.sell),pct:(100-r.ratio*100).toFixed(0)+'%',col:'#f85149',dom:!bDom,y:yL+5+offB}];
+    for(const it of items){
+      octx.globalAlpha=it.dom?1:.62;octx.fillStyle=it.col;
+      octx.font=`${it.dom?'700':'400'} ${fs}px "Segoe UI",Tahoma,Arial,sans-serif`;
+      if(horiz){
+        octx.textAlign='center';octx.textBaseline=it.up?'bottom':'top';
+        const l1=it.up?it.y-(showPct?fs+1:0):it.y,l2=it.up?it.y:it.y+fs+1;
+        octx.strokeText(it.txt,x,l1);octx.fillText(it.txt,x,l1);
+        if(showPct){octx.font=`400 ${fs-1}px "Segoe UI",Tahoma,Arial,sans-serif`;octx.strokeText(it.pct,x,l2);octx.fillText(it.pct,x,l2)}
+      }else{
+        octx.save();octx.translate(x,it.y);octx.rotate(-Math.PI/2);octx.textBaseline='middle';
+        octx.textAlign=it.up?'left':'right';octx.strokeText(it.txt,0,0);octx.fillText(it.txt,0,0);octx.restore();
+      }
+    }
+  }
+  octx.globalAlpha=1;octx.restore();
+}
+main.timeScale().subscribeVisibleLogicalRangeChange(schedOv);
+main.timeScale().subscribeSizeChange(schedOv);
+window.addEventListener('resize',schedOv);
+['pointermove','pointerup','wheel','touchmove','touchend'].forEach(e=>$('main').addEventListener(e,schedOv,{passive:true}));
+
+const fp=n=>Math.abs(n)>=1000?n.toFixed(2):Math.abs(n)>=1?n.toFixed(4):n.toPrecision(4);
+const fmt=n=>{const a=Math.abs(n);return a>=1e6?(n/1e6).toFixed(2)+'M':a>=1e3?(n/1e3).toFixed(1)+'K':a>=1?n.toFixed(2):n.toPrecision(3)};
+const tstr=t=>new Date((t-TZ)*1000).toLocaleString('ar',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+
+function ema(arr,p){const k=2/(p+1);let e=arr[0];return arr.map(v=>e=v*k+e*(1-k))}
+function rsi(cl,p=14){const out=Array(cl.length).fill(50);let g=0,l=0;
+  for(let i=1;i<cl.length;i++){const d=cl[i]-cl[i-1],up=Math.max(d,0),dn=Math.max(-d,0);
+    if(i<=p){g+=up/p;l+=dn/p}else{g=(g*(p-1)+up)/p;l=(l*(p-1)+dn)/p}
+    if(i>=p)out[i]=l===0?100:100-100/(1+g/l)}return out}
+
+// heat colour: hue by side, brightness by volume vs average
+// the chart library only accepts rgb/hex colours, so convert HSL to rgb()
+function hsl2rgb(H,S,L){S/=100;L/=100;const k=n=>(n+H/30)%12,a=S*Math.min(L,1-L),
+  f=n=>Math.round(255*(L-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1))));return`rgb(${f(0)},${f(8)},${f(4)})`}
+function heat(ratio,h){const side=Math.min(Math.abs(ratio-.5)*2,1);
+  const L=20+h*45,S=40+side*60;
+  return ratio>=.5?hsl2rgb(150-h*65,S,L):hsl2rgb((355+h*35)%360,S,L)}
+
+function compute(){
+  const cl=raw.map(r=>r.c),eF=ema(cl,9),eS=ema(cl,21),R=rsi(cl);
+  let cvd=0;
+  rows=raw.map((r,i)=>{
+    const buy=r.tb,sell=r.v-r.tb,delta=buy-sell,ratio=r.v?buy/r.v:.5;
+    let s=0,n=0;for(let j=Math.max(0,i-20);j<i;j++){s+=raw[j].v;n++}
+    const avg=n?s/n:r.v,rel=avg?r.v/avg:1,h=Math.min(rel,3)/3;
+    cvd+=delta;
+    return{...r,buy,sell,delta,ratio,rel,h,cvd,eF:eF[i],eS:eS[i],rsi:R[i]}});
+  const atr=[];{let a=0;rows.forEach((r,i)=>{const p=rows[i-1],tr=p?Math.max(r.h_-r.l,Math.abs(r.h_-p.c),Math.abs(r.l-p.c)):r.h_-r.l;a=i<14?(a*i+tr)/(i+1):(a*13+tr)/14;atr[i]=a})}
+  const Z=[];
+  // merge a new zone into an overlapping active zone of the same side, so the chart is not stacked with near-duplicates
+  const addZ=n=>{const A=atr[n.i]||0;
+    const o=Z.find(z=>z.on&&z.k===n.k&&n.bot<=z.top+.2*A&&n.top>=z.bot-.2*A);
+    if(!o){Z.push(n);return}
+    o.bot=Math.min(o.bot,n.bot);o.top=Math.max(o.top,n.top);
+    if(o.top-o.bot>1.5*A){if(n.k==='b')o.bot=o.top-1.5*A;else o.top=o.bot+1.5*A}
+    if(n.k==='b'){o.entry=o.top;o.stop=o.bot-.25*A;o.tgt=o.top+2*(o.top-o.stop)}else{o.entry=o.bot;o.stop=o.top+.25*A;o.tgt=o.bot-2*(o.stop-o.bot)}
+    o.rel=Math.max(o.rel,n.rel);o.ratio=n.ratio;o.fired=false;o.time=n.time};
+  const sigs=[];
+  rows.forEach((r,i)=>{
+    // --- test existing entry zones against this candle ---
+    let zev=null;
+    for(const z of Z){if(!z.on||i<=z.i)continue;
+      if(z.k==='b'){
+        if(r.x&&r.c<z.bot){z.on=false;continue}
+        const tb=r.l<=z.top;if(tb&&!z.in&&i>z.i+1)z.tests++;z.in=tb;if(tb&&i>z.i+1){
+          if(!z.fired&&r.x&&r.c>z.bot&&r.c>=r.o&&r.ratio>=.52){z.fired=true;
+            zev={k:'b',t:'دخول شراء',why:`ارتداد من منطقة شراء ${fp(z.bot)}–${fp(z.top)} مع شراء ${(r.ratio*100).toFixed(0)}% — وقف ${fp(z.stop)} · هدف ${fp(z.tgt)}`}}}
+      }else{
+        if(r.x&&r.c>z.top){z.on=false;continue}
+        const ts_=r.h_>=z.bot;if(ts_&&!z.in&&i>z.i+1)z.tests++;z.in=ts_;if(ts_&&i>z.i+1){
+          if(!z.fired&&r.x&&r.c<z.top&&r.c<=r.o&&r.ratio<=.48){z.fired=true;
+            zev={k:'s',t:'دخول بيع',why:`رفض من منطقة بيع ${fp(z.bot)}–${fp(z.top)} مع بيع ${(100-r.ratio*100).toFixed(0)}% — وقف ${fp(z.stop)} · هدف ${fp(z.tgt)}`}}}
+      }}
+    // --- a closed high-volume candle dominated by one side creates a new zone ---
+    if(r.x&&r.rel>=2&&i>=15){const A=atr[i]||(r.h_-r.l);
+      if(r.ratio>=.55||(r.c>r.o&&r.ratio>=.5)){const bot=r.l,top=Math.min(Math.max(Math.min(r.o,r.c),bot+.3*A),bot+A),stop=bot-.25*A;
+        addZ({k:'b',i,time:r.time,bot,top,entry:top,stop,tgt:top+2*(top-stop),on:true,tests:0,fired:false,ratio:r.ratio,rel:r.rel})}
+      else if(r.ratio<=.45||(r.c<r.o&&r.ratio<=.5)){const top=r.h_,bot=Math.max(Math.min(Math.max(r.o,r.c),top-.3*A),top-A),stop=top+.25*A;
+        addZ({k:'s',i,time:r.time,bot,top,entry:bot,stop,tgt:bot-2*(stop-bot),on:true,tests:0,fired:false,ratio:r.ratio,rel:r.rel})}}
+    if(i<22){if(zev){zev.time=r.time;zev.price=r.c;zev.closed=r.x;sigs.push(zev)}return}const p=rows[i-1],p10=rows[i-10];
+    const cvdUp=r.cvd>p10.cvd,body=Math.abs(r.c-r.o),rng=r.h_-r.l||1e-9;
+    let sc=r.eF>r.eS?1:-1;
+    const crossUp=p.eF<=p.eS&&r.eF>r.eS,crossDn=p.eF>=p.eS&&r.eF<r.eS;
+    if(crossUp)sc+=2;if(crossDn)sc-=2;
+    if(r.rsi<30)sc+=1;if(r.rsi>70)sc-=1;
+    const w=r.rel>1.5?2:1;if(r.ratio>.58)sc+=w;if(r.ratio<.42)sc-=w;
+    sc+=cvdUp?1:-1;r.score=sc;
+    let ev=null;
+    if(crossUp&&r.ratio>.5&&cvdUp)ev={k:'b',t:r.rel>1.5?'شراء قوي':'شراء',why:'تقاطع EMA صاعد + ضغط شراء + CVD صاعد'};
+    else if(crossDn&&r.ratio<.5&&!cvdUp)ev={k:'s',t:r.rel>1.5?'بيع قوي':'بيع',why:'تقاطع EMA هابط + ضغط بيع + CVD هابط'};
+    else if(p.rsi<30&&r.rsi>=30&&r.ratio>.55)ev={k:'b',t:'ارتداد شراء',why:'RSI خرج من التشبع البيعي مع دخول مشترين'};
+    else if(p.rsi>70&&r.rsi<=70&&r.ratio<.45)ev={k:'s',t:'ارتداد بيع',why:'RSI خرج من التشبع الشرائي مع دخول بائعين'};
+    else if(r.rel>2.2&&body/rng<.3)ev={k:'a',t:'امتصاص',why:`حجم ${r.rel.toFixed(1)}× المعتاد بجسم صغير — طرف كبير يمتص ${r.ratio>=.5?'الشراء':'البيع'}`};
+    if(zev)ev=zev;
+    if(ev){ev.time=r.time;ev.price=r.c;ev.closed=r.x;sigs.push(ev)}
+    if(r.rel>=VOL_X){const side=r.ratio>=.5?'المشترين':'البائعين';
+      sigs.push({k:'v',t:`حجم ×${r.rel.toFixed(0)}`,why:`حجم غير طبيعي ${r.rel.toFixed(1)}× المعتاد — السيطرة لـ${side} (${(Math.max(r.ratio,1-r.ratio)*100).toFixed(0)}%)`,rel:r.rel,time:r.time,price:r.c,closed:r.x})}
+  });
+  zones=Z;
+  return sigs}
+
+function draw(sigs,fit){
+  cs.setData(rows.map(r=>{const c=heat(r.ratio,r.h);return{time:r.time,open:r.o,high:r.h_,low:r.l,close:r.c,color:c,wickColor:c,borderColor:r.c>=r.o?'#3fb950':'#f85149'}}));
+  emaF.setData(rows.map(r=>({time:r.time,value:r.eF})));
+  emaS.setData(rows.map(r=>({time:r.time,value:r.eS})));
+  dS.setData(rows.map(r=>({time:r.time,value:r.delta,color:r.delta>=0?'rgba(63,185,80,.75)':'rgba(248,81,73,.75)'})));
+  cvdS.setData(rows.map(r=>({time:r.time,value:r.cvd})));
+  cs.setMarkers(sigs.map(s=>({time:s.time,position:s.k==='b'?'belowBar':s.k==='s'||s.k==='v'?'aboveBar':'inBar',
+    color:{b:'#3fb950',s:'#f85149',a:'#e3b341',v:'#a371f7'}[s.k],shape:s.k==='b'?'arrowUp':s.k==='s'?'arrowDown':s.k==='v'?'square':'circle',
+    text:s.k==='b'?'ش':s.k==='s'?'ب':s.k==='v'?'×'+s.rel.toFixed(0):'',size:s.k==='a'?0.6:1})));
+  lastSigs=sigs;schedOv();
+  if(fit){const p=rows[rows.length-1].c,pr=p>=1000?2:p>=1?4:p>=0.01?5:8,pf={priceFormat:{type:'price',precision:pr,minMove:10**-pr}};
+    cs.applyOptions(pf);emaF.applyOptions(pf);emaS.applyOptions(pf)}
+  if(fit){const n=Math.max(20,Math.min(120,Math.floor(($('main').clientWidth-90)/16)));main.timeScale().setVisibleLogicalRange({from:rows.length-n,to:rows.length+3})}
+  // verdict from last closed bar
+  const lc=[...rows].reverse().find(r=>r.x&&r.score!==undefined)||rows[rows.length-1],sc=lc.score||0;
+  const [vt,vc]=sc>=4?['شراء قوي','b']:sc>=2?['شراء','b']:sc<=-4?['بيع قوي','s']:sc<=-2?['بيع','s']:['محايد','a'];
+  $('vtxt').textContent=vt;$('vtxt').className=vc;$('vsc').textContent=`النقاط ${sc>0?'+':''}${sc} من ±7 — آخر شمعة مغلقة`;
+  const L=rows[rows.length-1],p10=rows[Math.max(0,rows.length-11)];
+  const chips=[
+    ['السعر',fp(L.c),L.c>=L.o?'b':'s'],
+    ['الاتجاه (EMA 9/21)',L.eF>L.eS?'صاعد':'هابط',L.eF>L.eS?'b':'s'],
+    ['RSI 14',L.rsi.toFixed(1),L.rsi>70?'s':L.rsi<30?'b':''],
+    ['شراء الشمعة الحالية',`${fmt(L.buy)} (${(L.ratio*100).toFixed(0)}%)`,'b'],
+    ['بيع الشمعة الحالية',`${fmt(L.sell)} (${(100-L.ratio*100).toFixed(0)}%)`,'s'],
+    ['الحجم مقابل المعتاد',L.rel.toFixed(2)+'×',L.rel>1.5?'a':''],
+    ['CVD آخر 10 شموع',L.cvd>p10.cvd?'تراكم شراء':'تراكم بيع',L.cvd>p10.cvd?'b':'s']];
+  const prev=rows[rows.length-2]||L,maxRel=Math.max(L.rel,prev.rel),vb=L.rel>=prev.rel?L:prev,W=[];
+  if(L.rsi>=RSI_HOT)W.push(['hot',`⚠️ تشبع شرائي — RSI ${L.rsi.toFixed(0)}: السعر صعد بسرعة، وخطر التصحيح مرتفع. تجنّب مطاردة السعر.`]);
+  if(L.rsi<=RSI_COLD)W.push(['cold',`⚠️ تشبع بيعي — RSI ${L.rsi.toFixed(0)}: السعر هبط بسرعة، وقد يحدث ارتداد. انتظر تأكيداً.`]);
+  if(maxRel>=VOL_X)W.push(['vol',`📊 حجم غير طبيعي ×${maxRel.toFixed(1)} ${vb===L?'في الشمعة الحالية':'في الشمعة السابقة'} — شراء ${(vb.ratio*100).toFixed(0)}% / بيع ${(100-vb.ratio*100).toFixed(0)}%. غالباً خبر أو ضخ أو تصريف كبير.`]);
+  {const P=L.c,act=zones.filter(z=>z.on);
+    const zb=act.filter(z=>z.k==='b'&&z.bot<=P).sort((a,b)=>b.top-a.top)[0],zs=act.filter(z=>z.k==='s'&&z.top>=P).sort((a,b)=>a.bot-b.bot)[0];
+    const card=(z,k)=>{const nm=k==='b'?'شراء':'بيع';
+      if(!z)return`<div class="zc z${k}"><h3 class="${k}">منطقة ${nm}</h3><div class="zst">لا توجد منطقة ${nm} نشطة ${k==='b'?'تحت':'فوق'} السعر حالياً.</div></div>`;
+      const inside=P>=z.bot&&P<=z.top,dist=k==='b'?(P-z.top)/P*100:(z.bot-P)/P*100;
+      const st=inside?`السعر داخل المنطقة الآن — انتظر شمعة تُغلق ${k==='b'?'خضراء بشراء 52%':'حمراء ببيع 52%'} أو أكثر للتأكيد`:`بانتظار وصول السعر — تبعد ${dist.toFixed(2)}%`;
+      return`<div class="zc z${k}"><h3 class="${k}">منطقة ${nm}: <span dir="ltr">${fp(z.bot)} – ${fp(z.top)}</span></h3>
+        <div class="zg"><div><span>الدخول</span><b>${fp(z.entry)}</b></div><div><span>الوقف</span><b class="s">${fp(z.stop)}</b></div><div><span>الهدف (1:2)</span><b class="b">${fp(z.tgt)}</b></div></div>
+        <div class="zst ${inside?'on':''}">${st}</div>${(k==='b'?P>=z.tgt:P<=z.tgt)?`<div class="zst">السعر الآن بعد الهدف؛ الأرقام صالحة فقط إذا عاد السعر إلى المنطقة.</div>`:''}
+        <div class="zst">نشأت من شمعة ${tstr(z.time)} بحجم ×${z.rel.toFixed(1)} و${k==='b'?'شراء':'بيع'} ${(k==='b'?z.ratio:1-z.ratio)*100|0}% · ${z.tests?`عاد إليها السعر ${z.tests} ${z.tests===1?'مرة':'مرات'}`:'لم يعد إليها السعر بعد (منطقة جديدة)'}${z.fired?' · أعطت إشارة دخول':''}</div></div>`};
+    $('zones').innerHTML=$('zn').checked?card(zb,'b')+card(zs,'s'):''}
+  $('warn').innerHTML=W.map(w=>`<div class="w ${w[0]}">${w[1]}</div>`).join('');
+  $('chips').innerHTML=chips.map(c=>`<div class="chip"><span>${c[0]}</span><b class="${c[2]}">${c[1]}</b></div>`).join('');
+  $('list').innerHTML=sigs.slice(-15).reverse().map(s=>`<div class="row"><span>${tstr(s.time)}</span><b class="${s.k}">${s.t}${s.closed?'':' ⏳'}</b><span>${s.why}</span><span class="p" dir="ltr">${fp(s.price)}</span></div>`).join('')||'<div class="row">لا توجد إشارات في الفترة المعروضة</div>';
+  // alert on new signal at a freshly closed bar
+  const last=sigs[sigs.length-1];
+  if(last&&last.closed&&last.time===rows[rows.length-1].time&&last.time!==lastAlert&&!fit){
+    lastAlert=last.time;$('vbox').classList.remove('flash');void $('vbox').offsetWidth;$('vbox').classList.add('flash');
+    if($('snd').checked)beep({b:880,s:330,a:550,v:1200}[last.k])}
+  else if(fit&&last)lastAlert=last.time;
+}
+
+function beep(f){try{const a=new(window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator(),g=a.createGain();
+  o.frequency.value=f;o.connect(g);g.connect(a.destination);g.gain.setValueAtTime(.2,a.currentTime);g.gain.exponentialRampToValueAtTime(.001,a.currentTime+.6);o.start();o.stop(a.currentTime+.6)}catch(e){}}
+
+const parse=k=>({time:k[0]/1000+TZ,o:+k[1],h_:+k[2],l:+k[3],c:+k[4],v:+k[5],tb:+k[9],x:k[6]<Date.now()});
+
+async function load(){
+  sym=$('sym').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,'');tf=$('tf').value;mkt=SRC[$('mkt').value]?$('mkt').value:'spot';$('sym').value=sym;
+  try{localStorage.setItem('hs_sym',sym);localStorage.setItem('hs_tf',tf);localStorage.setItem('hs_mkt',mkt)}catch(e){}
+  $('st').textContent='جارٍ التحميل…';if(ws){ws.onclose=null;ws.close();ws=null}
+  let data=null,err='';
+  for(const h of SRC[mkt].rest){try{const r=await fetch(`${h}?symbol=${sym}&interval=${tf}&limit=500`);
+      if(!r.ok){err=(await r.json().catch(()=>({}))).msg||r.status;continue}data=await r.json();break}catch(e){err=e.message}}
+  if(!data){$('st').textContent='تعذّر جلب البيانات: '+err+(mkt==='spot'?' — تأكد من الرمز، أو جرّب "عقود آجلة" إن كانت العملة هناك فقط':' — تأكد من الرمز، أو جرّب "سبوت"');return}
+  raw=data.map(parse);draw(compute(),true);live(0);
+}
+
+function live(i){
+  const W=SRC[mkt].wss,w=new WebSocket(`${W[i%W.length]}${sym.toLowerCase()}@kline_${tf}`);ws=w;
+  w.onopen=()=>$('st').textContent='● مباشر — '+sym+' '+tf+(mkt==='fut'?' (عقود)':' (سبوت)');
+  w.onmessage=e=>{const k=JSON.parse(e.data).k;if(!k)return;
+    const b={time:k.t/1000+TZ,o:+k.o,h_:+k.h,l:+k.l,c:+k.c,v:+k.v,tb:+k.V,x:k.x};
+    const last=raw[raw.length-1];
+    if(last&&last.time===b.time)raw[raw.length-1]=b;else if(!last||b.time>last.time){raw.push(b);if(raw.length>600)raw.shift()}
+    draw(compute(),false)};
+  w.onclose=()=>{if(ws!==w)return;$('st').textContent='انقطع الاتصال، إعادة المحاولة…';setTimeout(()=>ws===w&&live(i+1),3000)};
+}
+
+main.subscribeCrosshairMove(p=>{
+  if(!p||!p.time){return}const r=rows.find(x=>x.time===p.time);if(!r)return;
+  const sg=lastSigs.filter(s=>s.time===r.time).map(s=>`<b class="${s.k}">${s.t}</b>: ${s.why}`).join('<br>');
+  $('info').innerHTML=`${tstr(r.time)} &nbsp; <span dir="ltr">O ${fp(r.o)} H ${fp(r.h_)} L ${fp(r.l)} C ${fp(r.c)}</span> &nbsp;|&nbsp; <b class="b">شراء ${fmt(r.buy)} (${(r.ratio*100).toFixed(0)}%)</b> &nbsp; <b class="s">بيع ${fmt(r.sell)}</b> &nbsp; دلتا <b class="${r.delta>=0?'b':'s'}">${fmt(r.delta)}</b> &nbsp; الحجم ${r.rel.toFixed(1)}× المعتاد &nbsp; RSI ${r.rsi.toFixed(0)}${sg?'<br>'+sg:''}`});
+
+$('go').addEventListener('click',load);
+$('sym').addEventListener('keydown',e=>{if(e.key==='Enter')load()});
+$('tf').addEventListener('change',load);
+$('mkt').addEventListener('change',load);
+load();
+}
+</script>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
+</body>
+</html>
