@@ -76,6 +76,7 @@ footer{padding:12px;font-size:12px;color:var(--mut)}
   <button id="go">تحميل</button>
   <label style="font-size:13px"><input type="checkbox" id="snd" style="width:auto;min-height:0"> تنبيه صوتي</label>
   <label style="font-size:13px"><input type="checkbox" id="zn" checked style="width:auto;min-height:0"> مناطق الدخول</label>
+  <button id="all" style="background:var(--panel);border-color:var(--line)">التاريخ كامل</button>
   <button id="shr">مشاركة</button>
   <span id="st">جارٍ التحميل…</span>
 </header>
@@ -123,7 +124,7 @@ $('sym').value=sym;$('tf').value=tf;$('mkt').value=mkt;
 
 const base={autoSize:true,layout:{background:{color:'#0d1117'},textColor:'#c9d1d9'},
   grid:{vertLines:{color:'#161b22'},horzLines:{color:'#161b22'}},
-  timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#30363d',rightOffset:8},
+  timeScale:{timeVisible:true,secondsVisible:false,borderColor:'#30363d',rightOffset:8,minBarSpacing:0.03},
   rightPriceScale:{borderColor:'#30363d',minimumWidth:88},leftPriceScale:{visible:false},crosshair:{mode:0}};
 const main=LightweightCharts.createChart($('main'),base);
 const cs=main.addCandlestickSeries();
@@ -372,6 +373,26 @@ async function loadExtra(){
 
 const parse=k=>({time:k[0]/1000+TZ,o:+k[1],h_:+k[2],l:+k[3],c:+k[4],v:+k[5],tb:+k[9],x:k[6]<Date.now()});
 
+const MAXC=30000;let lastTick=0,loadingOld=false,histEnd=false;
+async function loadOlder(){
+  if(loadingOld||histEnd||!raw.length)return 0;loadingOld=true;const s=sym,t=tf,m=mkt,lim=m==='fut'?1500:1000;
+  const end=(raw[0].time-TZ)*1000-1;let d=null;
+  for(const hh of SRC[m].rest){try{d=await getJ(`${hh}?symbol=${s}&interval=${t}&limit=${lim}&endTime=${end}`);break}catch(e){}}
+  loadingOld=false;
+  if(s!==sym||t!==tf||m!==mkt||!d)return 0;
+  const old=d.map(parse).filter(x=>x.time<raw[0].time);
+  if(old.length<lim*0.9)histEnd=true;
+  if(!old.length)return 0;
+  const ts=main.timeScale(),vr=ts.getVisibleLogicalRange();
+  raw=old.concat(raw).slice(-MAXC);draw(compute(),false);
+  if(vr)ts.setVisibleLogicalRange({from:vr.from+old.length,to:vr.to+old.length});
+  $('st').textContent=`● ${sym} ${tf} — ${raw.length} شمعة${histEnd?' (من بداية العملة)':''}`;
+  return old.length}
+main.timeScale().subscribeVisibleLogicalRangeChange(r=>{if(r&&r.from<40&&raw.length)loadOlder()});
+$('all').addEventListener('click',async()=>{const b=$('all');b.disabled=true;
+  while(!histEnd&&raw.length<MAXC){b.textContent=`جارٍ التحميل… ${raw.length}`;const n=await loadOlder();if(!n&&!histEnd)break}
+  b.disabled=false;b.textContent='التاريخ كامل';main.timeScale().fitContent()});
+
 const norm=v=>{v=(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(v&&!/(USDT|USDC|FDUSD|BTC|ETH|BNB|TRY|EUR)$/.test(v))v+='USDT';return v};
 const SYMS={};
 async function loadSyms(m){if(SYMS[m])return;try{const d=await getJ(m==='fut'?'https://fapi.binance.com/fapi/v1/ticker/price':'https://data-api.binance.vision/api/v3/ticker/price');
@@ -388,7 +409,7 @@ async function load(){
   for(const h of SRC[mkt].rest){try{const r=await fetch(`${h}?symbol=${sym}&interval=${tf}&limit=500`);
       if(!r.ok){err=(await r.json().catch(()=>({}))).msg||r.status;continue}data=await r.json();break}catch(e){err=e.message}}
   if(!data){$('st').textContent='تعذّر جلب البيانات: '+err+(mkt==='spot'?' — تأكد من الرمز، أو جرّب "عقود آجلة" إن كانت العملة هناك فقط':' — تأكد من الرمز، أو جرّب "سبوت"');return}
-  htf=[];ext=null;raw=data.map(parse);draw(compute(),true);live(0);
+  htf=[];ext=null;histEnd=data.length<500;raw=data.map(parse);draw(compute(),true);live(0);
   watch=[sym,...watch.filter(s=>s!==sym)].slice(0,20);LS.set('hs_watch',watch);renderWL();loadExtra();loadSyms(mkt);
 }
 
@@ -398,7 +419,8 @@ function live(i){
   w.onmessage=e=>{const k=JSON.parse(e.data).k;if(!k)return;
     const b={time:k.t/1000+TZ,o:+k.o,h_:+k.h,l:+k.l,c:+k.c,v:+k.v,tb:+k.V,x:k.x};
     const last=raw[raw.length-1];
-    if(last&&last.time===b.time)raw[raw.length-1]=b;else if(!last||b.time>last.time){raw.push(b);if(raw.length>600)raw.shift()}
+    if(last&&last.time===b.time)raw[raw.length-1]=b;else if(!last||b.time>last.time){raw.push(b);if(raw.length>MAXC)raw.shift()}
+    const now=Date.now();if(!k.x&&now-lastTick<(raw.length>3000?2500:800))return;lastTick=now;
     draw(compute(),false);if(k.x)loadExtra()};
   w.onclose=()=>{if(ws!==w)return;$('st').textContent='انقطع الاتصال، إعادة المحاولة…';setTimeout(()=>ws===w&&live(i+1),3000)};
 }
