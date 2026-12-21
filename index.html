@@ -30,7 +30,7 @@ button{cursor:pointer;background:#238636;border-color:#2ea043}
 .chip b{display:block;font-size:17px}.chip span{font-size:12px;color:var(--mut)}
 #info{padding:4px 12px;font-size:13px;color:var(--mut);direction:rtl;min-height:24px}
 .cw{direction:ltr;padding:0 4px}
-#main{height:58vh;min-height:320px;position:relative}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}#sub{height:22vh;min-height:140px;border-top:1px solid var(--line)}
+#main{height:72vh;min-height:360px;position:relative}#ov{position:absolute;left:0;top:0;pointer-events:none;z-index:3}#sub{display:none}
 #legend{padding:10px 12px;font-size:13px;color:var(--mut)}
 .lg{display:grid;grid-template-columns:80px minmax(0,1fr);gap:10px;align-items:center;margin-bottom:8px;max-width:420px}
 .bar{height:12px;border-radius:6px}
@@ -92,13 +92,13 @@ footer{padding:12px;font-size:12px;color:var(--mut)}
 <div id="info">اضغط على أي شمعة لرؤية كمية الشراء والبيع فيها وسبب الإشارة</div>
 <div class="cw"><div id="main"></div><div id="sub"></div></div>
 
-<div id="legend">
+<details id="legend"><summary style="cursor:pointer;padding:4px 0">شرح الألوان والرموز</summary>
   <div class="lg"><span>ضغط شراء</span><div class="bar" style="background:linear-gradient(270deg,hsl(150,45%,20%),hsl(120,85%,45%),hsl(85,100%,62%))"></div></div>
   <div class="lg"><span>ضغط بيع</span><div class="bar" style="background:linear-gradient(270deg,hsl(355,45%,20%),hsl(5,85%,48%),hsl(30,100%,62%))"></div></div>
   <div style="margin-bottom:6px"><b class="b">المستطيل الأخضر</b> منطقة شراء (طلب)، تتكوّن من شمعة حجمها ضعف المعتاد أو أكثر، إما خضراء والمشترون فيها نصف الحجم على الأقل، أو أي لون والمشترون فيها 55% فأكثر. <b class="s">المستطيل الأحمر</b> منطقة بيع (عرض) بنفس الشروط للبائعين. تبقى المنطقة نشطة حتى تُغلق شمعة خلفها. عندما يعود السعر إليها وتُغلق شمعة بتأكيد من نفس الطرف تظهر إشارة <b class="b">دخول شراء</b> أو <b class="s">دخول بيع</b> مع وقف وهدف (مخاطرة 1 : عائد 2).</div>
-  <div>من اليمين لليسار: حجم عادي ← حجم كبير. حدود الشمعة تبيّن اتجاه السعر. اللوحة السفلى: الدلتا (أعمدة) و CVD (الخط الأصفر، أرقامه على اليمين).</div>
+  <div>من اليمين لليسار: حجم عادي ← حجم كبير. حدود الشمعة تبيّن اتجاه السعر.</div>
   <div style="margin-top:6px"><b class="b">▲ ش</b> شراء &nbsp; <b class="s">▼ ب</b> بيع &nbsp; <b class="a">●</b> امتصاص &nbsp; <b class="v">■</b> حجم غير طبيعي — اضغط على أي شمعة لترى تفاصيلها وإشارتها.</div>
-</div>
+</details>
 
 <section id="sig"><h2>آخر الإشارات</h2><div id="list"></div></section>
 <footer>البيانات من Binance (حجم الشراء = صفقات المشترين الآخذين Taker Buy). هذه أداة تحليل وليست نصيحة مالية؛ الإشارات قد تخطئ، فاستخدم إدارة مخاطر دائماً.</footer>
@@ -159,7 +159,7 @@ function drawOv(){
   octx.save();octx.beginPath();octx.rect(0,0,plotW,plotH);octx.clip();
   if($('zn').checked){
     const P=rows[rows.length-1].c,dist=z=>z.k==='b'?P-z.top:z.bot-P,usedY=[];
-    const show=['b','s'].flatMap(k=>zones.filter(z=>z.on&&z.k===k).sort((a,b)=>Math.abs(dist(a))-Math.abs(dist(b))).slice(0,3));
+    const show=['b','s'].flatMap(k=>zones.filter(z=>z.on&&z.k===k).sort((a,b)=>Math.abs(dist(a))-Math.abs(dist(b))).slice(0,1));
     for(const z of show){
       let xs=ts.logicalToCoordinate(z.i);if(xs===null)continue;xs=Math.max(0,xs-sp/2);if(xs>plotW)continue;
       const yt=cs.priceToCoordinate(z.top),yb=cs.priceToCoordinate(z.bot);if(yt===null||yb===null)continue;
@@ -223,7 +223,7 @@ function compute(){
     const o=Z.find(z=>z.on&&z.k===n.k&&n.bot<=z.top+.2*A&&n.top>=z.bot-.2*A);
     if(!o){Z.push(n);return}
     o.bot=Math.min(o.bot,n.bot);o.top=Math.max(o.top,n.top);
-    if(o.top-o.bot>1.5*A){if(n.k==='b')o.bot=o.top-1.5*A;else o.top=o.bot+1.5*A}
+    if(o.top-o.bot>.8*A){if(n.k==='b')o.bot=o.top-.8*A;else o.top=o.bot+.8*A}
     if(n.k==='b'){o.entry=o.top;o.stop=o.bot-.25*A;o.tgt=o.top+2*(o.top-o.stop)}else{o.entry=o.bot;o.stop=o.top+.25*A;o.tgt=o.bot-2*(o.stop-o.bot)}
     o.rel=Math.max(o.rel,n.rel);o.ratio=n.ratio;o.fired=false;o.time=n.time};
   const sigs=[];
@@ -244,9 +244,9 @@ function compute(){
       }}
     // --- a closed high-volume candle dominated by one side creates a new zone ---
     if(r.x&&r.rel>=2&&i>=15){const A=atr[i]||(r.h_-r.l);
-      if(r.ratio>=.55||(r.c>r.o&&r.ratio>=.5)){const bot=r.l,top=Math.min(Math.max(Math.min(r.o,r.c),bot+.3*A),bot+A),stop=bot-.25*A;
+      if(r.ratio>=.55||(r.c>r.o&&r.ratio>=.5)){const bot=r.l,top=Math.min(Math.max(Math.min(r.o,r.c),bot+.3*A),bot+.6*A),stop=bot-.25*A;
         addZ({k:'b',i,time:r.time,bot,top,entry:top,stop,tgt:top+2*(top-stop),on:true,tests:0,fired:false,ratio:r.ratio,rel:r.rel})}
-      else if(r.ratio<=.45||(r.c<r.o&&r.ratio<=.5)){const top=r.h_,bot=Math.max(Math.min(Math.max(r.o,r.c),top-.3*A),top-A),stop=top+.25*A;
+      else if(r.ratio<=.45||(r.c<r.o&&r.ratio<=.5)){const top=r.h_,bot=Math.max(Math.min(Math.max(r.o,r.c),top-.3*A),top-.6*A),stop=top+.25*A;
         addZ({k:'s',i,time:r.time,bot,top,entry:bot,stop,tgt:bot-2*(stop-bot),on:true,tests:0,fired:false,ratio:r.ratio,rel:r.rel})}}
     if(i<22){if(zev){zev.time=r.time;zev.price=r.c;zev.closed=r.x;sigs.push(zev)}return}const p=rows[i-1],p10=rows[i-10];
     const cvdUp=r.cvd>p10.cvd,body=Math.abs(r.c-r.o),rng=r.h_-r.l||1e-9;
@@ -301,6 +301,7 @@ function draw(sigs,fit){
   const prev=rows[rows.length-2]||L,maxRel=Math.max(L.rel,prev.rel),vb=L.rel>=prev.rel?L:prev,W=[];
   if(L.rsi>=RSI_HOT)W.push(['hot',`⚠️ تشبع شرائي — RSI ${L.rsi.toFixed(0)}: السعر صعد بسرعة، وخطر التصحيح مرتفع. تجنّب مطاردة السعر.`]);
   if(L.rsi<=RSI_COLD)W.push(['cold',`⚠️ تشبع بيعي — RSI ${L.rsi.toFixed(0)}: السعر هبط بسرعة، وقد يحدث ارتداد. انتظر تأكيداً.`]);
+  if(ext&&ext.fund!=null&&Math.abs(ext.fund*100)>=.1){const f=ext.fund*100;W.push(['hot',f<0?`⚠️ تمويل سلبي متطرف ${f.toFixed(3)}% — البائعون يدفعون كثيراً للبقاء. احتمال ارتداد مفاجئ عنيف (Short Squeeze)؛ البيع هنا خطير.`:`⚠️ تمويل إيجابي متطرف ${f.toFixed(3)}% — المشترون مزدحمون. احتمال هبوط مفاجئ عنيف؛ الشراء هنا خطير.`])}
   if(maxRel>=VOL_X)W.push(['vol',`📊 حجم غير طبيعي ×${maxRel.toFixed(1)} ${vb===L?'في الشمعة الحالية':'في الشمعة السابقة'} — شراء ${(vb.ratio*100).toFixed(0)}% / بيع ${(100-vb.ratio*100).toFixed(0)}%. غالباً خبر أو ضخ أو تصريف كبير.`]);
   {const P=L.c,act=zones.filter(z=>z.on);
     const zb=act.filter(z=>z.k==='b'&&z.bot<=P).sort((a,b)=>b.top-a.top)[0],zs=act.filter(z=>z.k==='s'&&z.top>=P).sort((a,b)=>a.bot-b.bot)[0];
@@ -348,7 +349,7 @@ function analyze(){
   add('ضغط الشمعة الأخيرة',bv,1.5,`شراء ${(r.ratio*100).toFixed(0)}% · حجم ×${r.rel.toFixed(1)}`);
   if(ext&&ext.oi!=null){let ov=0,ot='مستقر';if(ext.oi>1.5){ov=pc>0?1:-1;ot=pc>0?'مراكز شراء جديدة':'مراكز بيع جديدة'}else if(ext.oi<-1.5)ot='إغلاق مراكز — الحركة أضعف';
     add('العقود المفتوحة OI',ov,1,`${ot} (${ext.oi>0?'+':''}${ext.oi.toFixed(1)}%)`)}
-  if(ext&&ext.fund!=null){const f=ext.fund*100;let fv=0,ft='طبيعي';if(f>.05){fv=-.5;ft='مراكز شراء مزدحمة'}else if(f<-.03){fv=.5;ft='مراكز بيع مزدحمة'}add('التمويل Funding',fv,.5,`${ft} (${f.toFixed(4)}%)`)}
+  if(ext&&ext.fund!=null){const f=ext.fund*100;let fv=0,ft='طبيعي';if(f>=.1){fv=-1;ft='متطرف: خطر تصفية الشراء'}else if(f<=-.1){fv=1;ft='متطرف: خطر ضغط على البائعين'}else if(f>.05){fv=-.5;ft='مراكز شراء مزدحمة'}else if(f<-.03){fv=.5;ft='مراكز بيع مزدحمة'}add('التمويل Funding',fv,1,`${ft} (${f.toFixed(4)}%)`)}
   if(r.rel<.7)s*=.85;
   const sc=Math.round(s*10)/10;max=Math.round(max*10)/10;
   let label='محايد',cls='a';if(sc>=max*.45){label='شراء قوي';cls='b'}else if(sc>=max*.25){label='شراء';cls='b'}else if(sc<=-max*.45){label='بيع قوي';cls='s'}else if(sc<=-max*.25){label='بيع';cls='s'}
@@ -415,8 +416,8 @@ async function share(){
   if(zb)txt+=`🟢 منطقة شراء ${fp(zb.bot)}–${fp(zb.top)} | وقف ${fp(zb.stop)} | هدف ${fp(zb.tgt)}\n`;
   if(zs)txt+=`🔴 منطقة بيع ${fp(zs.bot)}–${fp(zs.top)} | وقف ${fp(zs.stop)} | هدف ${fp(zs.tgt)}\n`;
   txt+=why.F.map(f=>`• ${f.n}: ${f.t} (${f.v>0?'+':''}${f.v})`).join('\n');
-  try{const a=main.takeScreenshot(),b=sub.takeScreenshot(),W=a.width,H=a.height+b.height+70,c=document.createElement('canvas');c.width=W;c.height=H;
-    const g=c.getContext('2d'),k=W/$('main').clientWidth;g.fillStyle='#0d1117';g.fillRect(0,0,W,H);g.drawImage(a,0,70);g.drawImage(ov,0,70,a.width,a.height);g.drawImage(b,0,70+a.height);
+  try{const a=main.takeScreenshot(),W=a.width,H=a.height+70,c=document.createElement('canvas');c.width=W;c.height=H;
+    const g=c.getContext('2d'),k=W/$('main').clientWidth;g.fillStyle='#0d1117';g.fillRect(0,0,W,H);g.drawImage(a,0,70);g.drawImage(ov,0,70,a.width,a.height);
     g.direction='rtl';g.textAlign='right';g.fillStyle=why.cls==='b'?'#3fb950':why.cls==='s'?'#f85149':'#e3b341';g.font=`700 ${26*k}px "Segoe UI",Tahoma,sans-serif`;g.fillText(`${why.label}  ${why.sc>0?'+':''}${why.sc}`,W-12*k,32*k);
     g.fillStyle='#8b949e';g.font=`${14*k}px "Segoe UI",Tahoma,sans-serif`;g.fillText(`${sym} · ${tf} · ${fp(P)}`,W-12*k,56*k);
     const blob=await new Promise(r=>c.toBlob(r,'image/png')),file=new File([blob],`${sym}-${tf}.png`,{type:'image/png'});
